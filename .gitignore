@@ -1,0 +1,12 @@
+﻿# Bỏ qua thư mục build
+[Bb]in/
+[Oo]bj/
+
+# Bỏ qua file cấu hình cá nhân của VS
+.vs/
+*.user
+*.suo
+
+# (Tùy chọn) Nếu file Database (.mdf) của bạn lớn hơn 100MB, hãy bỏ comment 2 dòng dưới để không đẩy DB lên
+# App_Data/*.mdf
+# App_Data/*.ldf
