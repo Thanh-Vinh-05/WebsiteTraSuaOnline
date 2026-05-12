@@ -6,7 +6,7 @@
         <h2 style="color: #d35400; border-bottom: 2px solid #eee; padding-bottom: 10px;">Giỏ hàng của bạn</h2>
 
         <!-- Lưới hiển thị danh sách món ăn trong giỏ -->
-        <asp:GridView ID="gvGioHang" runat="server" AutoGenerateColumns="False" Width="100%" 
+        <asp:GridView ID="gvGioHang" runat="server" DataKeyNames="ID" AutoGenerateColumns="False" Width="100%" 
               CellPadding="10" GridLines="Horizontal" BorderColor="#eeeeee" BorderStyle="Solid" BorderWidth="1px"
               EmptyDataText="Giỏ hàng của bạn đang trống. Hãy chọn món nhé!"
               OnRowDeleting="gvGioHang_RowDeleting"
@@ -25,7 +25,7 @@
                         <div style="display: inline-flex; align-items: center; border: 1px solid #ddd; border-radius: 4px; overflow: hidden; background: #fff; margin: 0 auto;">
             
                             <!-- Nút Giảm (-) -->
-                            <asp:LinkButton ID="btnGiam" runat="server" CommandName="Giam" CommandArgument='<%# Container.DataItemIndex %>' 
+                            <asp:LinkButton ID="btnGiam" runat="server" CommandName="Giam" CommandArgument='<%# Eval("ID") %>' 
                                             style="padding: 6px 12px; color: #999; text-decoration: none; font-size: 18px; border-right: 1px solid #ddd; background: #fff;">
                                 &minus;
                             </asp:LinkButton>
@@ -36,7 +36,7 @@
                             </asp:TextBox>
             
                             <!-- Nút Tăng (+) -->
-                            <asp:LinkButton ID="btnTang" runat="server" CommandName="Tang" CommandArgument='<%# Container.DataItemIndex %>' 
+                            <asp:LinkButton ID="btnTang" runat="server" CommandName="Tang" CommandArgument='<%# Eval("ID") %>' 
                                             style="padding: 6px 12px; color: #999; text-decoration: none; font-size: 18px; border-left: 1px solid #ddd; background: #fff;">
                                 &plus;
                             </asp:LinkButton>

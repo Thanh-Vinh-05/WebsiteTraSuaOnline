@@ -21,30 +21,30 @@ namespace WebsiteTraSuaOnline
         {
             int tongSoLuongSanPham = 0;
 
-            // Kiểm tra xem giỏ hàng có tồn tại trong Session không
-            if (Session["GioHang"] != null)
+            if (Session["UserID"] != null)
             {
-                DataTable dtGioHang = (DataTable)Session["GioHang"];
-
-                // Lặp qua từng dòng trong giỏ để cộng dồn TẤT CẢ số lượng lại
-                foreach (DataRow dong in dtGioHang.Rows)
+                string chuoiKetNoi = System.Configuration.ConfigurationManager.ConnectionStrings["ChuoiKetNoiTraSua"].ConnectionString;
+                using (System.Data.SqlClient.SqlConnection ketNoi = new System.Data.SqlClient.SqlConnection(chuoiKetNoi))
                 {
-                    tongSoLuongSanPham += Convert.ToInt32(dong["SoLuong"]);
+                    // Lấy tổng số lượng trong bảng CART_ITEMS của User hiện tại
+                    string sql = @"SELECT SUM(Quantity) FROM CART_ITEMS ci 
+                           JOIN CARTS c ON ci.CartID = c.CartID 
+                           WHERE c.UserID = @UserID";
+                    using (System.Data.SqlClient.SqlCommand cmd = new System.Data.SqlClient.SqlCommand(sql, ketNoi))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", Session["UserID"]);
+                        ketNoi.Open();
+                        object result = cmd.ExecuteScalar();
+                        if (result != DBNull.Value && result != null)
+                        {
+                            tongSoLuongSanPham = Convert.ToInt32(result);
+                        }
+                    }
                 }
             }
 
-            // Gán con số ra ngoài Badge đỏ
             lblGioHangBadge.Text = tongSoLuongSanPham.ToString();
-
-            // Nâng cao: Nếu giỏ hàng trống (0 món), ta ẩn luôn cái chấm đỏ cho đẹp
-            if (tongSoLuongSanPham == 0)
-            {
-                lblGioHangBadge.Visible = false;
-            }
-            else
-            {
-                lblGioHangBadge.Visible = true;
-            }
+            lblGioHangBadge.Visible = (tongSoLuongSanPham > 0);
         }
     }
 }

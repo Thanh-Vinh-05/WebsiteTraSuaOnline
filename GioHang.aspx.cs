@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 using System.Web;
 using System.Web.UI;
@@ -10,115 +12,114 @@ namespace WebsiteTraSuaOnline
 {
     public partial class GioHang : System.Web.UI.Page
     {
+        string chuoiKetNoi = ConfigurationManager.ConnectionStrings["ChuoiKetNoiTraSua"].ConnectionString;
+
         protected void Page_Load(object sender, EventArgs e)
         {
+            // Bảo vệ trang: Chưa đăng nhập không cho vào Giỏ hàng
+            if (Session["UserID"] == null)
+            {
+                Response.Redirect("DangNhap.aspx");
+                return;
+            }
+
             if (!IsPostBack)
             {
                 TaiDuLieuGioHang();
             }
         }
 
-        // Hàm này giờ đây sẽ được gọi nhiều lần (khi load trang và sau khi xóa)
         private void TaiDuLieuGioHang()
         {
-            if (Session["GioHang"] != null)
+            int userId = Convert.ToInt32(Session["UserID"]);
+            using (SqlConnection ketNoi = new SqlConnection(chuoiKetNoi))
             {
-                DataTable dtGioHang = (DataTable)Session["GioHang"];
+                // Câu lệnh JOIN lấy dữ liệu từ CART_ITEMS và PRODUCTS, đồng thời cộng 10k nếu Size L
+                string sql = @"
+                    SELECT 
+                        ci.CartItemID as ID, -- Dùng ID này làm CommandArgument thay vì thứ tự dòng
+                        p.ProductName as TenMon, 
+                        ci.Size, ci.SugarLevel as Duong, ci.IceLevel as Da,
+                        (p.BasePrice + CASE WHEN ci.Size = 'L' THEN 10000 ELSE 0 END) as DonGia,
+                        ci.Quantity as SoLuong,
+                        (p.BasePrice + CASE WHEN ci.Size = 'L' THEN 10000 ELSE 0 END) * ci.Quantity as ThanhTien
+                    FROM CART_ITEMS ci
+                    JOIN CARTS c ON ci.CartID = c.CartID
+                    JOIN PRODUCTS p ON ci.ProductID = p.ProductID
+                    WHERE c.UserID = @UserID";
 
-                // Đổ dữ liệu vào lưới
-                gvGioHang.DataSource = dtGioHang;
-                gvGioHang.DataBind();
-
-                if (dtGioHang.Rows.Count > 0)
+                using (SqlCommand cmd = new SqlCommand(sql, ketNoi))
                 {
-                    // Tính tổng tiền
-                    decimal tongTien = 0;
-                    foreach (DataRow dong in dtGioHang.Rows)
+                    cmd.Parameters.AddWithValue("@UserID", userId);
+                    using (SqlDataAdapter sda = new SqlDataAdapter(cmd))
                     {
-                        tongTien += Convert.ToDecimal(dong["ThanhTien"]);
+                        DataTable dt = new DataTable();
+                        sda.Fill(dt);
+
+                        gvGioHang.DataSource = dt;
+                        gvGioHang.DataBind();
+
+                        // Tính tổng tiền
+                        decimal tongTien = 0;
+                        foreach (DataRow dr in dt.Rows)
+                        {
+                            tongTien += Convert.ToDecimal(dr["ThanhTien"]);
+                        }
+                        lblTongTienGioHang.Text = string.Format("{0:N0} VNĐ", tongTien);
                     }
-                    lblTongTienGioHang.Text = string.Format("{0:N0} VNĐ", tongTien);
-                }
-                else
-                {
-                    // Nếu khách đã xóa sạch các món trong lưới
-                    lblTongTienGioHang.Text = "0 VNĐ";
                 }
             }
         }
 
-        // SỰ KIỆN XÓA MÓN ĂN
         protected void gvGioHang_RowDeleting(object sender, GridViewDeleteEventArgs e)
         {
-            // Kiểm tra xem giỏ hàng có tồn tại không
-            if (Session["GioHang"] != null)
+            // Lấy ID của món trong DB từ thuộc tính DataKeys (Cần cấu hình bên file aspx)
+            int cartItemId = Convert.ToInt32(gvGioHang.DataKeys[e.RowIndex].Value);
+
+            using (SqlConnection ketNoi = new SqlConnection(chuoiKetNoi))
             {
-                // 1. Lấy cái giỏ từ Session ra
-                DataTable dtGioHang = (DataTable)Session["GioHang"];
-
-                // 2. Định vị dòng khách hàng vừa bấm nút Xóa và loại bỏ nó
-                dtGioHang.Rows.RemoveAt(e.RowIndex);
-
-                // 3. Cất giỏ hàng đã được cập nhật ngược lại vào Session
-                Session["GioHang"] = dtGioHang;
-
-                // 4. Gọi lại hàm load dữ liệu để làm mới giao diện và tính lại tổng tiền
-                TaiDuLieuGioHang();
+                string sql = "DELETE FROM CART_ITEMS WHERE CartItemID = @CartItemID";
+                using (SqlCommand cmd = new SqlCommand(sql, ketNoi))
+                {
+                    cmd.Parameters.AddWithValue("@CartItemID", cartItemId);
+                    ketNoi.Open();
+                    cmd.ExecuteNonQuery();
+                }
             }
+            TaiDuLieuGioHang();
         }
 
-        // SỰ KIỆN KHI BẤM NÚT TĂNG (+) HOẶC GIẢM (-) SỐ LƯỢNG
         protected void gvGioHang_RowCommand(object sender, GridViewCommandEventArgs e)
         {
-            // Kiểm tra xem khách bấm vào nút Tăng hay Giảm
             if (e.CommandName == "Tang" || e.CommandName == "Giam")
             {
-                // Lấy vị trí dòng mà khách vừa bấm
-                int viTriDong = Convert.ToInt32(e.CommandArgument);
+                int cartItemId = Convert.ToInt32(e.CommandArgument);
 
-                if (Session["GioHang"] != null)
+                using (SqlConnection ketNoi = new SqlConnection(chuoiKetNoi))
                 {
-                    DataTable dtGioHang = (DataTable)Session["GioHang"];
-
-                    // Lấy số lượng hiện tại của món đó
-                    int soLuongHienTai = Convert.ToInt32(dtGioHang.Rows[viTriDong]["SoLuong"]);
-
-                    // Xử lý Tăng hoặc Giảm
+                    ketNoi.Open();
+                    string sqlUpdate = "";
                     if (e.CommandName == "Tang")
                     {
-                        soLuongHienTai++;
+                        sqlUpdate = "UPDATE CART_ITEMS SET Quantity = Quantity + 1 WHERE CartItemID = @ID";
                     }
                     else if (e.CommandName == "Giam")
                     {
-                        if (soLuongHienTai > 1) // Khóa bắt buộc phải >= 1
-                        {
-                            soLuongHienTai--;
-                        }
+                        sqlUpdate = "UPDATE CART_ITEMS SET Quantity = Quantity - 1 WHERE CartItemID = @ID AND Quantity > 1";
                     }
 
-                    // Cập nhật lại số lượng mới vào bộ nhớ
-                    dtGioHang.Rows[viTriDong]["SoLuong"] = soLuongHienTai;
-
-                    // Tính toán lại Thành tiền của món đó = Đơn giá * Số lượng mới
-                    decimal donGia = Convert.ToDecimal(dtGioHang.Rows[viTriDong]["DonGia"]);
-                    dtGioHang.Rows[viTriDong]["ThanhTien"] = donGia * soLuongHienTai;
-
-                    // Lưu giỏ hàng ngược lại vào Session
-                    Session["GioHang"] = dtGioHang;
-
-                    // Gọi lại hàm hiển thị để giao diện cập nhật số mới và tổng tiền
-                    TaiDuLieuGioHang();
+                    using (SqlCommand cmd = new SqlCommand(sqlUpdate, ketNoi))
+                    {
+                        cmd.Parameters.AddWithValue("@ID", cartItemId);
+                        cmd.ExecuteNonQuery();
+                    }
                 }
+                TaiDuLieuGioHang();
             }
         }
 
         protected void btnThanhToan_Click(object sender, EventArgs e)
         {
-            if (Session["GioHang"] == null || ((DataTable)Session["GioHang"]).Rows.Count == 0)
-            {
-                ClientScript.RegisterStartupScript(this.GetType(), "alert", "alert('Giỏ hàng trống, không thể thanh toán!');", true);
-                return;
-            }
             Response.Redirect("ThanhToan.aspx");
         }
     }

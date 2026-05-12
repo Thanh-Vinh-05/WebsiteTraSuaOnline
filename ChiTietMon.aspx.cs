@@ -92,57 +92,66 @@ namespace WebsiteTraSuaOnline
         // Xử lý sự kiện khi bấm nút Thêm Vào Giỏ
         protected void btnThemVaoGio_Click(object sender, EventArgs e)
         {
-            // 1. Lấy thông tin khách hàng vừa chọn
+            // 1. Kiểm tra Đăng nhập (Yêu cầu của Use Case)
+            if (Session["UserID"] == null)
+            {
+                // Chuyển hướng sang trang đăng nhập, kèm theo url hiện tại để đăng nhập xong quay lại
+                Response.Redirect("DangNhap.aspx?returnUrl=" + Request.RawUrl);
+                return;
+            }
+
+            int userId = Convert.ToInt32(Session["UserID"]);
             string maMon = Request.QueryString["MaMon"];
-            string tenMon = lblTenMon.InnerText;
             string size = rblSize.SelectedValue;
             string duong = rblDuong.SelectedValue;
             string da = rblDa.SelectedValue;
             int soLuong = Convert.ToInt32(txtSoLuong.Text);
 
-            // 2. Tính giá tiền
-            decimal donGia = Convert.ToDecimal(ViewState["GiaGoc"]);
-            if (size == "L") donGia += 10000;
-            decimal thanhTien = donGia * soLuong;
-
-            // 3. Khởi tạo hoặc lấy Giỏ hàng từ Session
-            System.Data.DataTable dtGioHang;
-            if (Session["GioHang"] == null)
+            string chuoiKetNoi = ConfigurationManager.ConnectionStrings["ChuoiKetNoiTraSua"].ConnectionString;
+            using (SqlConnection ketNoi = new SqlConnection(chuoiKetNoi))
             {
-                // Nếu chưa có giỏ hàng, tạo một bảng mới với các cột tương ứng
-                dtGioHang = new System.Data.DataTable();
-                dtGioHang.Columns.Add("MaMon", typeof(string));
-                dtGioHang.Columns.Add("TenMon", typeof(string));
-                dtGioHang.Columns.Add("Size", typeof(string));
-                dtGioHang.Columns.Add("Duong", typeof(string));
-                dtGioHang.Columns.Add("Da", typeof(string));
-                dtGioHang.Columns.Add("DonGia", typeof(decimal));
-                dtGioHang.Columns.Add("SoLuong", typeof(int));
-                dtGioHang.Columns.Add("ThanhTien", typeof(decimal));
+                ketNoi.Open();
+
+                // 2. Tìm hoặc Tạo CartID cho User này
+                int cartId = 0;
+                string sqlGetCart = "SELECT CartID FROM CARTS WHERE UserID = @UserID";
+                using (SqlCommand cmdGet = new SqlCommand(sqlGetCart, ketNoi))
+                {
+                    cmdGet.Parameters.AddWithValue("@UserID", userId);
+                    object result = cmdGet.ExecuteScalar();
+                    if (result != null)
+                    {
+                        cartId = Convert.ToInt32(result);
+                    }
+                    else
+                    {
+                        // Chưa có giỏ, tạo mới
+                        string sqlCreateCart = "INSERT INTO CARTS (UserID) OUTPUT INSERTED.CartID VALUES (@UserID)";
+                        using (SqlCommand cmdCreate = new SqlCommand(sqlCreateCart, ketNoi))
+                        {
+                            cmdCreate.Parameters.AddWithValue("@UserID", userId);
+                            cartId = (int)cmdCreate.ExecuteScalar();
+                        }
+                    }
+                }
+
+                // 3. Lưu món vào CART_ITEMS
+                string sqlInsertItem = @"INSERT INTO CART_ITEMS (CartID, ProductID, Quantity, Size, SugarLevel, IceLevel) 
+                                 VALUES (@CartID, @ProductID, @Quantity, @Size, @SugarLevel, @IceLevel)";
+                using (SqlCommand cmdInsert = new SqlCommand(sqlInsertItem, ketNoi))
+                {
+                    cmdInsert.Parameters.AddWithValue("@CartID", cartId);
+                    cmdInsert.Parameters.AddWithValue("@ProductID", maMon);
+                    cmdInsert.Parameters.AddWithValue("@Quantity", soLuong);
+                    cmdInsert.Parameters.AddWithValue("@Size", size);
+                    cmdInsert.Parameters.AddWithValue("@SugarLevel", duong);
+                    cmdInsert.Parameters.AddWithValue("@IceLevel", da);
+
+                    cmdInsert.ExecuteNonQuery();
+                }
             }
-            else
-            {
-                // Nếu đã có giỏ hàng, lấy nó ra để dùng tiếp
-                dtGioHang = (System.Data.DataTable)Session["GioHang"];
-            }
 
-            // 4. Bỏ món ăn mới vào bảng Giỏ hàng
-            // (Bản nâng cao có thể viết code gộp số lượng nếu trùng món, ở đây ta thêm dòng mới cho dễ quản lý các tùy chọn đá/đường khác nhau)
-            System.Data.DataRow dongMoi = dtGioHang.NewRow();
-            dongMoi["MaMon"] = maMon;
-            dongMoi["TenMon"] = tenMon;
-            dongMoi["Size"] = size;
-            dongMoi["Duong"] = duong;
-            dongMoi["Da"] = da;
-            dongMoi["DonGia"] = donGia;
-            dongMoi["SoLuong"] = soLuong;
-            dongMoi["ThanhTien"] = thanhTien;
-
-            dtGioHang.Rows.Add(dongMoi);
-
-            // 5. Cất bảng Giỏ hàng ngược lại vào Session và thông báo
-            Session["GioHang"] = dtGioHang;
-            lblThongBao.Text = "🛒 Đã thêm vào giỏ hàng thành công!";
+            lblThongBao.Text = " 🛒 Đã thêm vào giỏ hàng thành công!";
         }
     }
 }
